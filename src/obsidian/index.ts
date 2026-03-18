@@ -59,18 +59,39 @@ export class Obsidian {
 
     const { ok, statusText, status } = response;
     if (!ok) {
-      let parsedError: ErrorResponse | null = null;
-      try {
-        parsedError = (await response.json()) as ErrorResponse;
-      } catch {
+      const errorText = await response.text();
+      if (!errorText.trim()) {
         throw new Error(`Error: ${statusText} (${status})`);
       }
-      throw new Error(
-        `Error: ${parsedError.message} (${parsedError.errorCode})`,
-      );
+
+      try {
+        const parsedError = JSON.parse(errorText) as ErrorResponse;
+        const message = parsedError.message ?? statusText;
+        const errorCode = parsedError.errorCode ?? status;
+        throw new Error(`Error: ${message} (${errorCode})`);
+      } catch (error) {
+        if (error instanceof SyntaxError) {
+          throw new Error(errorText);
+        }
+        throw error;
+      }
     }
 
-    return (await response.json()) as T;
+    if (status === 204) {
+      return undefined as T;
+    }
+
+    const responseText = await response.text();
+    if (!responseText.trim()) {
+      return undefined as T;
+    }
+
+    const contentType = response.headers.get("content-type") ?? "";
+    if (contentType.includes("json")) {
+      return JSON.parse(responseText) as T;
+    }
+
+    return responseText as T;
   }
 
   status() {
